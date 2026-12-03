@@ -127,7 +127,7 @@ func TestOpenPositionErrors(t *testing.T) {
 		{"GME", 100, "short", "GME is not shortable"},
 		{"XYZ", 100, "short", "No valid bid price available to short XYZ"},
 		{"F", 5, "short", "$5.0 is too small to short one share of F at 12.07"},
-		// Same message as the recorded Python output (testdata/python/07-open-default-id-error.json).
+		// No bid, so priced at the ask: the same message as the recorded Python output (testdata/python/07-open-default-id-error.json).
 		{"F261016C00014000", 0.01, "call", "$0.01 is too small to buy one F261016C00014000 contract at 0.03 ($3.00)"},
 		{"F261016C00015000", 5, "call", "No valid ask price available for F261016C00015000"},
 		{"F261016C00016000", 5, "call", "No valid ask price available for F261016C00016000"}, // no quote at all
@@ -148,10 +148,29 @@ func TestBuyOption(t *testing.T) {
 	if _, err := trade.OpenPosition("f261016c00014000", 5, "Call", "tag-1"); err != nil {
 		t.Fatal(err)
 	}
-	// floor(5 / 3.0000000000000004) = 1 contract, as in Python.
+	// Limit at the 0.01/0.03 midpoint; floor(5 / 2) = 2 contracts.
 	checkPlaced(t, fake, map[string]any{
-		"symbol": "F261016C00014000", "qty": "1", "side": "buy", "type": "limit", "time_in_force": "day", "limit_price": "0.03",
+		"symbol": "F261016C00014000", "qty": "2", "side": "buy", "type": "limit", "time_in_force": "day", "limit_price": "0.02",
 	})
+}
+
+func TestOptionLimit(t *testing.T) {
+	for _, c := range []struct {
+		bid, ask float64
+		want     string
+	}{
+		{0.01, 0.03, "0.02"},
+		{1.00, 1.05, "1.03"}, // 1.025 rounds half up
+		{2.40, 2.45, "2.43"},
+		{3.10, 3.20, "3.15"},
+		{0, 0.50, "0.5"},     // no bid: the ask
+		{0.60, 0.50, "0.5"},  // crossed: the ask
+		{0.50, 0.50, "0.5"},  // locked
+	} {
+		if got := optionLimit(c.bid, c.ask).String(); got != c.want {
+			t.Errorf("optionLimit(%v, %v) = %s, want %s", c.bid, c.ask, got, c.want)
+		}
+	}
 }
 
 func TestRoundToIncrement(t *testing.T) {

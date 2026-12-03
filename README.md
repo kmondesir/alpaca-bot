@@ -124,7 +124,7 @@ choose it; otherwise a random UUID is used, and it is returned in the order's
 | -------- | -------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `long`   | Stock or crypto pair | Market buy for `--amount` dollars (rounded down to cents). Stocks are day orders, crypto GTC.               |
 | `short`  | Stock                | Market sell of the whole shares `--amount` covers at the bid (Alpaca rejects fractional shorts). Crypto can't be shorted. |
-| `call`   | OCC call contract    | Day limit buy at the ask for the whole contracts `--amount` covers: `floor(amount ÷ (ask × 100))`.           |
+| `call`   | OCC call contract    | Day limit buy at the bid/ask midpoint, rounded to the cent (the ask when there is no bid), for the whole contracts `--amount` covers: `floor(amount ÷ (limit × 100))`. |
 | `put`    | OCC put contract     | As for `call`, with a put contract.                                                                           |
 
 Contract selection is the caller's job: pass the exact OCC symbol, for example

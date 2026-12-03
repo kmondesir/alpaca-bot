@@ -238,26 +238,28 @@ func (t *Trade) openShort(symbol string, amount float64, clientOrderID string) (
 	})
 }
 
-// buyOption buys the whole contracts amount covers with a day limit order at the ask.
+// buyOption buys the whole contracts amount covers with a day limit order at the midpoint of the bid and ask,
+// rounded to the cent. With no bid (or a crossed quote) the limit is the ask.
 func (t *Trade) buyOption(symbol string, amount float64, clientOrderID string) (*alpaca.Order, error) {
 	quote, err := t.data.GetLatestOptionQuote(symbol, marketdata.GetLatestOptionQuoteRequest{})
 	if err != nil {
 		return nil, err
 	}
-	ask := 0.0
+	bid, ask := 0.0, 0.0
 	if quote != nil {
-		ask = quote.AskPrice
+		bid, ask = quote.BidPrice, quote.AskPrice
 	}
 	if ask <= 0 {
 		return nil, errorf("No valid ask price available for %s", symbol)
 	}
-	qty := math.Floor(amount / (ask * 100))
+	limit := optionLimit(bid, ask)
+	price := limit.InexactFloat64()
+	qty := math.Floor(amount / (price * 100))
 	if qty < 1 {
 		return nil, errorf("$%s is too small to buy one %s contract at %s ($%.2f)",
-			pyFloat(amount), symbol, pyFloat(ask), ask*100)
+			pyFloat(amount), symbol, pyFloat(price), price*100)
 	}
 	contracts := decimal.NewFromFloat(qty)
-	limit := roundToIncrement(ask, 0.01)
 	return t.submit(alpaca.PlaceOrderRequest{
 		Symbol:        symbol,
 		Qty:           &contracts,
@@ -391,6 +393,14 @@ func timeInForce(symbol string) alpaca.TimeInForce {
 }
 
 // roundToIncrement rounds price half up to a multiple of increment.
+// optionLimit is the midpoint of bid and ask rounded to the cent, or the ask when there is no bid or the quote is crossed.
+func optionLimit(bid, ask float64) decimal.Decimal {
+	if bid <= 0 || bid > ask {
+		return roundToIncrement(ask, 0.01)
+	}
+	return roundToIncrement((bid+ask)/2, 0.01)
+}
+
 func roundToIncrement(price, increment float64) decimal.Decimal {
 	step := decimal.NewFromFloat(increment)
 	return decimal.NewFromFloat(price).Div(step).Round(0).Mul(step)
